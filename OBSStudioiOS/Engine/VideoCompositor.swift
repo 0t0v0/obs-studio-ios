@@ -3,6 +3,7 @@ import CoreImage
 import CoreVideo
 import Foundation
 import Metal
+import SwiftUI
 import UIKit
 
 /// GPU-accelerated CoreImage/Metal multi-source scene compositor with OBS transitions.

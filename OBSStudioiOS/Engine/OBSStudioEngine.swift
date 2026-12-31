@@ -52,14 +52,14 @@ final class OBSStudioEngine: ObservableObject {
     // MARK: - Internal Subsystems
     private let cameraManager = CameraCaptureManager()
     private let screenManager = ScreenCaptureManager()
-    private let compositor = VideoCompositor()
-    private let recorder = MP4Recorder()
-    private let streamer = RTMPStreamer()
+    nonisolated(unsafe) private let compositor = VideoCompositor()
+    nonisolated(unsafe) private let recorder = MP4Recorder()
+    nonisolated(unsafe) private let streamer = RTMPStreamer()
 
-    private let renderQueue = DispatchQueue(label: "com.obsstudio.ios.render", qos: .userInteractive)
-    private let bufferLock = NSLock()
-    private var latestCameraBuffer: CVPixelBuffer?
-    private var latestScreenBuffer: CVPixelBuffer?
+    nonisolated(unsafe) private let renderQueue = DispatchQueue(label: "com.obsstudio.ios.render", qos: .userInteractive)
+    nonisolated(unsafe) private let bufferLock = NSLock()
+    nonisolated(unsafe) private var latestCameraBuffer: CVPixelBuffer?
+    nonisolated(unsafe) private var latestScreenBuffer: CVPixelBuffer?
 
     private var renderTimer: DispatchSourceTimer?
     private var telemetryTimer: Timer?
@@ -635,7 +635,7 @@ final class OBSStudioEngine: ObservableObject {
                 if let start = self.streamStartDate, self.isStreaming {
                     self.stats.liveDurationSeconds = now.timeIntervalSince(start)
                 }
-                if let start = self.recordStartDate, self.isRecording, !self.isRecordingPaused {
+                if self.recordStartDate != nil, self.isRecording, !self.isRecordingPaused {
                     self.stats.recordDurationSeconds += 1.0
                 }
                 self.stats.cpuUsagePercent = Self.sampleProcessCPU()
