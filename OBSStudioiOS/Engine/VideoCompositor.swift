@@ -167,7 +167,7 @@ final class VideoCompositor {
                     title: "VIDEO CAPTURE DEVICE",
                     subtitle: "Waiting for iPhone Camera...",
                     size: targetRect.size,
-                    accent: UIColor(OBSYami.teal)
+                    accent: UIColor.obsHex("#16B1F3")
                 ).transformed(by: CGAffineTransform(translationX: targetRect.minX, y: targetRect.minY))
             }
 
@@ -181,12 +181,12 @@ final class VideoCompositor {
                     title: "DISPLAY CAPTURE (REPLAYKIT)",
                     subtitle: "Tap 'Start Screen Capture' in Controls or Source Properties",
                     size: targetRect.size,
-                    accent: UIColor(OBSYami.purple)
+                    accent: UIColor.obsHex("#805FD3")
                 ).transformed(by: CGAffineTransform(translationX: targetRect.minX, y: targetRect.minY))
             }
 
         case .colorSource:
-            let uiColor = UIColor(Color(hexString: source.fillColorHex))
+            let uiColor = UIColor.obsHex(source.fillColorHex)
             rawImage = CIImage(color: CIColor(color: uiColor)).cropped(to: targetRect)
 
         case .image:
@@ -198,7 +198,7 @@ final class VideoCompositor {
                     title: "IMAGE SOURCE",
                     subtitle: "Open Source Properties to select an image",
                     size: targetRect.size,
-                    accent: UIColor(OBSYami.green)
+                    accent: UIColor.obsHex("#37D247")
                 ).transformed(by: CGAffineTransform(translationX: targetRect.minX, y: targetRect.minY))
             }
 
@@ -297,7 +297,7 @@ final class VideoCompositor {
         let uiImage = renderer.image { ctx in
             let bounds = CGRect(x: 0, y: 0, width: w, height: h)
             if source.textBackgroundOpacity > 0.01 {
-                let bgColor = UIColor(Color(hexString: source.textBackgroundHex))
+                let bgColor = UIColor.obsHex(source.textBackgroundHex)
                     .withAlphaComponent(CGFloat(source.textBackgroundOpacity))
                 let path = UIBezierPath(roundedRect: bounds.insetBy(dx: 2, dy: 2), cornerRadius: 10)
                 bgColor.setFill()
@@ -311,7 +311,7 @@ final class VideoCompositor {
             let scaledFontSize = max(14, min(CGFloat(source.fontSize), CGFloat(h) * 0.62))
             let attrs: [NSAttributedString.Key: Any] = [
                 .font: UIFont.systemFont(ofSize: scaledFontSize, weight: .bold),
-                .foregroundColor: UIColor(Color(hexString: source.textColorHex)),
+                .foregroundColor: UIColor.obsHex(source.textColorHex),
                 .paragraphStyle: paragraph
             ]
             let textStr = source.textContent as NSString
@@ -416,5 +416,20 @@ final class VideoCompositor {
             try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         }
         return dir
+    }
+}
+
+extension UIColor {
+    static func obsHex(_ hexString: String) -> UIColor {
+        var cleaned = hexString.trimmingCharacters(in: .whitespacesAndNewlines)
+        if cleaned.hasPrefix("#") {
+            cleaned.removeFirst()
+        }
+        var value: UInt64 = 0x284CB8
+        Scanner(string: cleaned).scanHexInt64(&value)
+        let r = CGFloat((value >> 16) & 0xFF) / 255.0
+        let g = CGFloat((value >> 8) & 0xFF) / 255.0
+        let b = CGFloat(value & 0xFF) / 255.0
+        return UIColor(red: r, green: g, blue: b, alpha: 1.0)
     }
 }

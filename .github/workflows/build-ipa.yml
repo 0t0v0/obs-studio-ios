@@ -42,11 +42,21 @@ jobs:
             AD_HOC_CODE_SIGNING_ALLOWED=YES \
             build
 
-      - name: Package unsigned IPA
+      - name: Verify Info.plist & Package IPA
         run: |
           APP_PATH="build/Build/Products/Release-iphoneos/OBSStudioiOS.app"
           test -d "$APP_PATH"
           file "$APP_PATH/OBSStudioiOS"
+
+          echo "=== Verifying built Info.plist ==="
+          plutil -p "$APP_PATH/Info.plist"
+          plutil -p "$APP_PATH/Info.plist" | grep -q "NSCameraUsageDescription"
+          plutil -p "$APP_PATH/Info.plist" | grep -q "NSMicrophoneUsageDescription"
+          plutil -p "$APP_PATH/Info.plist" | grep -q "UILaunchScreen"
+
+          # Clean ad-hoc signature so TrollStore works out of the box and AltStore/Sideloadly/ESign can cleanly re-sign
+          codesign --force --deep --sign - "$APP_PATH"
+
           rm -rf Payload OBSStudioiOS.ipa
           mkdir -p Payload
           cp -R "$APP_PATH" Payload/
@@ -70,5 +80,5 @@ jobs:
           else
             gh release create "$TAG" OBSStudioiOS.ipa \
               --title "OBS Studio iOS v31.0.0 (IPA)" \
-              --notes "Unsigned iOS IPA build of OBS Studio iOS (Yami UI, Multi-Source Compositor, Audio Mixer, Studio Mode, MP4 Recording, ReplayKit Screen Capture, RTMP/RTMPS Streaming). Install with AltStore, SideStore, Sideloadly, ESign, or TrollStore."
+              --notes "iOS IPA build of OBS Studio iOS (Yami UI, Multi-Source Compositor, Audio Mixer, Studio Mode, MP4 Recording, ReplayKit Screen Capture, RTMP/RTMPS Streaming). Install with AltStore, SideStore, Sideloadly, ESign, or TrollStore."
           fi

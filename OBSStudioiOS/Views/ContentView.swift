@@ -33,6 +33,7 @@ struct ContentView: View {
                 notifyOrientation(isLandscape: newLandscape)
             }
             .onAppear {
+                engine.startIfNeeded()
                 notifyOrientation(isLandscape: isLandscape)
             }
         }

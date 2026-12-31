@@ -56,11 +56,12 @@ final class OBSStudioEngine: ObservableObject {
     nonisolated(unsafe) private let recorder = MP4Recorder()
     nonisolated(unsafe) private let streamer = RTMPStreamer()
 
-    nonisolated(unsafe) private let renderQueue = DispatchQueue(label: "com.obsstudio.ios.render", qos: .userInteractive)
-    nonisolated(unsafe) private let bufferLock = NSLock()
+    nonisolated private let renderQueue = DispatchQueue(label: "com.obsstudio.ios.render", qos: .userInteractive)
+    nonisolated private let bufferLock = NSLock()
     nonisolated(unsafe) private var latestCameraBuffer: CVPixelBuffer?
     nonisolated(unsafe) private var latestScreenBuffer: CVPixelBuffer?
 
+    private var hasStartedPipeline = false
     private var renderTimer: DispatchSourceTimer?
     private var telemetryTimer: Timer?
     private var frameCounter: Int = 0
@@ -84,8 +85,12 @@ final class OBSStudioEngine: ObservableObject {
         self.programSceneID = firstID
         self.previewSceneID = firstID
         self.selectedSourceID = initialScenes.first?.sources.first?.id
+    }
 
-        UIApplication.shared.isIdleTimerDisabled = loadedSettings.keepScreenAwake
+    func startIfNeeded() {
+        guard !hasStartedPipeline else { return }
+        hasStartedPipeline = true
+        UIApplication.shared.isIdleTimerDisabled = settings.keepScreenAwake
         bindCallbacks()
         startCapturePipeline()
         startRenderLoop()
