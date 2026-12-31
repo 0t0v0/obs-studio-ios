@@ -55,6 +55,9 @@ struct ContentView: View {
         .sheet(isPresented: $engine.showAdvancedAudioSheet) {
             AdvancedAudioPropertiesView(engine: engine)
         }
+        .sheet(isPresented: $engine.showScreenCaptureSheet) {
+            ScreenCaptureSheet(engine: engine)
+        }
     }
 
     // MARK: - Landscape: Exact Desktop OBS Studio 5-Dock Layout
@@ -121,6 +124,17 @@ struct ContentView: View {
                     }
                 }
                 .buttonStyle(OBSButtonStyle(isActive: engine.isRecording, isCompact: true))
+
+                Button {
+                    engine.toggleScreenCapture()
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "iphone.gen3.radiowaves.left.and.right")
+                            .font(.system(size: 10))
+                        Text("Screen")
+                    }
+                }
+                .buttonStyle(OBSButtonStyle(isActive: engine.isScreenCapturing, isCompact: true))
 
                 Button {
                     engine.isStudioMode.toggle()

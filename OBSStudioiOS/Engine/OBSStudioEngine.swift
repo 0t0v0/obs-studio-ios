@@ -1,6 +1,7 @@
 import AVFoundation
 import Combine
 import CoreGraphics
+import CoreImage
 import CoreMedia
 import CoreVideo
 import Darwin.Mach
@@ -31,6 +32,7 @@ final class OBSStudioEngine: ObservableObject {
     @Published var isRecording: Bool = false
     @Published var isRecordingPaused: Bool = false
     @Published var isScreenCapturing: Bool = false
+    @Published var isInAppScreenCapturing: Bool = false
     @Published var isPreviewLocked: Bool = false
 
     // MARK: - Live Frames for SwiftUI Canvas
@@ -48,6 +50,7 @@ final class OBSStudioEngine: ObservableObject {
     @Published var showSourcePropertiesSheet: Bool = false
     @Published var showStatsSheet: Bool = false
     @Published var showAdvancedAudioSheet: Bool = false
+    @Published var showScreenCaptureSheet: Bool = false
 
     // MARK: - Internal Subsystems
     private let cameraManager = CameraCaptureManager()
@@ -59,7 +62,7 @@ final class OBSStudioEngine: ObservableObject {
     nonisolated private let renderQueue = DispatchQueue(label: "com.obsstudio.ios.render", qos: .userInteractive)
     nonisolated private let bufferLock = NSLock()
     nonisolated(unsafe) private var latestCameraBuffer: CVPixelBuffer?
-    nonisolated(unsafe) private var latestScreenBuffer: CVPixelBuffer?
+    nonisolated(unsafe) private var latestScreenImage: CIImage?
 
     private var hasStartedPipeline = false
     private var renderTimer: DispatchSourceTimer?
@@ -79,7 +82,17 @@ final class OBSStudioEngine: ObservableObject {
         let loadedSettings = OBSSettings.load()
         self.settings = loadedSettings
 
-        let initialScenes = Self.loadScenes()
+        var initialScenes = Self.loadScenes()
+        if !initialScenes.contains(where: { scene in scene.sources.contains(where: { $0.kind == .screenCapture }) }) {
+            let screenScene = OBSScene(
+                name: "Screen Capture",
+                sources: [
+                    OBSSource(name: "Display Capture", kind: .screenCapture, transform: .fullScreen),
+                    OBSSource.defaultMic()
+                ]
+            )
+            initialScenes.insert(screenScene, at: min(1, initialScenes.count))
+        }
         self.scenes = initialScenes
         let firstID = initialScenes.first?.id ?? UUID()
         self.programSceneID = firstID
@@ -92,6 +105,7 @@ final class OBSStudioEngine: ObservableObject {
         hasStartedPipeline = true
         UIApplication.shared.isIdleTimerDisabled = settings.keepScreenAwake
         bindCallbacks()
+        screenManager.startBroadcastReceiver()
         startCapturePipeline()
         startRenderLoop()
         startTelemetryTimer()
@@ -311,10 +325,50 @@ final class OBSStudioEngine: ObservableObject {
     }
 
     func toggleScreenCapture() {
-        if isScreenCapturing {
-            screenManager.stopCapture()
+        prepareForScreenBroadcast()
+        showScreenCaptureSheet = true
+    }
+
+    func prepareForScreenBroadcast() {
+        screenManager.startBroadcastReceiver()
+        screenManager.enableBackgroundKeepAlive()
+        ensureScreenCaptureSourceVisible()
+    }
+
+    func toggleInAppScreenCapture() {
+        if screenManager.isInAppCapturing {
+            screenManager.stopInAppCapture()
         } else {
-            screenManager.startCapture()
+            ensureScreenCaptureSourceVisible()
+            screenManager.startInAppCapture()
+        }
+    }
+
+    func ensureScreenCaptureSourceVisible() {
+        // If current program scene already has a visible screen capture source, keep it
+        if let idx = activeEditableSceneIndex,
+           let srcIdx = scenes[idx].sources.firstIndex(where: { $0.kind == .screenCapture }) {
+            scenes[idx].sources[srcIdx].isVisible = true
+            selectedSourceID = scenes[idx].sources[srcIdx].id
+            persistScenes()
+            return
+        }
+
+        // Otherwise switch to an existing scene that has a screen capture source
+        if let screenScene = scenes.first(where: { $0.sources.contains(where: { $0.kind == .screenCapture }) }) {
+            selectScene(screenScene)
+            if isStudioMode {
+                executeStudioTransition()
+            }
+            return
+        }
+
+        // Or insert Display Capture at the top of the current scene
+        if let idx = activeEditableSceneIndex {
+            let newDisplay = OBSSource(name: "Display Capture", kind: .screenCapture, transform: .fullScreen)
+            scenes[idx].sources.insert(newDisplay, at: 0)
+            selectedSourceID = newDisplay.id
+            persistScenes()
         }
     }
 
@@ -387,10 +441,10 @@ final class OBSStudioEngine: ObservableObject {
             }
         }
 
-        screenManager.onScreenFrame = { [weak self] pixelBuffer, _ in
+        screenManager.onScreenImage = { [weak self] ciImage in
             guard let self = self else { return }
             self.bufferLock.lock()
-            self.latestScreenBuffer = pixelBuffer
+            self.latestScreenImage = ciImage
             self.bufferLock.unlock()
         }
 
@@ -402,8 +456,14 @@ final class OBSStudioEngine: ObservableObject {
 
         screenManager.onStatusChange = { [weak self] active, msg in
             Task { @MainActor in
-                self?.isScreenCapturing = active
-                self?.statusMessage = msg
+                guard let self = self else { return }
+                let wasActive = self.isScreenCapturing
+                self.isScreenCapturing = active
+                self.isInAppScreenCapturing = self.screenManager.isInAppCapturing
+                self.statusMessage = msg
+                if active && !wasActive {
+                    self.ensureScreenCaptureSourceVisible()
+                }
             }
         }
 
@@ -568,7 +628,7 @@ final class OBSStudioEngine: ObservableObject {
 
             self.bufferLock.lock()
             let cam = self.latestCameraBuffer
-            let scr = self.latestScreenBuffer
+            let scr = self.latestScreenImage
             self.bufferLock.unlock()
 
             let programCI = self.compositor.composeWithTransition(
@@ -578,7 +638,7 @@ final class OBSStudioEngine: ObservableObject {
                 progress: progress,
                 canvasSize: canvasSize,
                 cameraBuffer: cam,
-                screenBuffer: scr
+                screenImage: scr
             )
 
             if needEncode, let pb = self.compositor.renderPixelBuffer(from: programCI, size: canvasSize) {
@@ -606,7 +666,7 @@ final class OBSStudioEngine: ObservableObject {
                     scene: pScene,
                     canvasSize: canvasSize,
                     cameraBuffer: cam,
-                    screenBuffer: scr
+                    screenImage: scr
                 ).transformed(by: CGAffineTransform(scaleX: previewScale, y: previewScale))
                 studioCG = self.compositor.renderCGImage(from: pCI, size: previewSize)
             }

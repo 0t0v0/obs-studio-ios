@@ -27,7 +27,7 @@ jobs:
       - name: Generate Xcode project
         run: xcodegen generate
 
-      - name: Build OBSStudioiOS (Release / generic iOS)
+      - name: Build OBSStudioiOS + Broadcast Extension (Release / generic iOS)
         run: |
           set -o pipefail
           xcodebuild \
@@ -42,20 +42,29 @@ jobs:
             AD_HOC_CODE_SIGNING_ALLOWED=YES \
             build
 
-      - name: Verify Info.plist & Package IPA
+      - name: Verify Info.plists, Broadcast Extension & Package IPA
         run: |
           APP_PATH="build/Build/Products/Release-iphoneos/OBSStudioiOS.app"
+          EXT_PATH="$APP_PATH/PlugIns/OBSBroadcastExtension.appex"
           test -d "$APP_PATH"
+          test -d "$EXT_PATH"
           file "$APP_PATH/OBSStudioiOS"
+          file "$EXT_PATH/OBSBroadcastExtension"
 
-          echo "=== Verifying built Info.plist ==="
+          echo "=== Verifying Main App Info.plist ==="
           plutil -p "$APP_PATH/Info.plist"
           plutil -p "$APP_PATH/Info.plist" | grep -q "NSCameraUsageDescription"
           plutil -p "$APP_PATH/Info.plist" | grep -q "NSMicrophoneUsageDescription"
           plutil -p "$APP_PATH/Info.plist" | grep -q "UILaunchScreen"
+          plutil -p "$APP_PATH/Info.plist" | grep -q "UIBackgroundModes"
 
-          # Clean ad-hoc signature so TrollStore works out of the box and AltStore/Sideloadly/ESign can cleanly re-sign
-          codesign --force --deep --sign - "$APP_PATH"
+          echo "=== Verifying Broadcast Extension Info.plist ==="
+          plutil -p "$EXT_PATH/Info.plist"
+          plutil -p "$EXT_PATH/Info.plist" | grep -q "com.apple.broadcast-services-upload"
+
+          # Clean ad-hoc sign inside-out (extension first, then main app)
+          codesign --force --sign - "$EXT_PATH"
+          codesign --force --sign - "$APP_PATH"
 
           rm -rf Payload OBSStudioiOS.ipa
           mkdir -p Payload
@@ -80,5 +89,5 @@ jobs:
           else
             gh release create "$TAG" OBSStudioiOS.ipa \
               --title "OBS Studio iOS v31.0.0 (IPA)" \
-              --notes "iOS IPA build of OBS Studio iOS (Yami UI, Multi-Source Compositor, Audio Mixer, Studio Mode, MP4 Recording, ReplayKit Screen Capture, RTMP/RTMPS Streaming). Install with AltStore, SideStore, Sideloadly, ESign, or TrollStore."
+              --notes "iOS IPA build of OBS Studio iOS (Yami UI, Full-Device ReplayKit Screen Broadcast Extension, Multi-Source Compositor, Audio Mixer, Studio Mode, MP4 Recording, RTMP/RTMPS Streaming). Install with AltStore, SideStore, Sideloadly, ESign, or TrollStore."
           fi

@@ -49,8 +49,11 @@ struct SourcePropertiesSheet: View {
 
                 case .screenCapture:
                     Section("Display Capture (ReplayKit)") {
-                        Button(engine.isScreenCapturing ? "Stop Screen Capture" : "Start Screen Capture") {
-                            engine.toggleScreenCapture()
+                        Button(engine.isScreenCapturing ? "Manage Active Screen Broadcast..." : "Open Screen Broadcast Picker...") {
+                            dismiss()
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                                engine.showScreenCaptureSheet = true
+                            }
                         }
                         .foregroundColor(engine.isScreenCapturing ? OBSYami.red : OBSYami.primaryLighter)
                     }

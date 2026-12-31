@@ -42,7 +42,7 @@ final class VideoCompositor {
         scene: OBSScene,
         canvasSize: CGSize,
         cameraBuffer: CVPixelBuffer?,
-        screenBuffer: CVPixelBuffer?
+        screenImage: CIImage?
     ) -> CIImage {
         let canvasRect = CGRect(origin: .zero, size: canvasSize)
         var composite = CIImage(color: CIColor(red: 0.05, green: 0.055, blue: 0.075, alpha: 1.0))
@@ -55,7 +55,7 @@ final class VideoCompositor {
                 source,
                 canvasSize: canvasSize,
                 cameraBuffer: cameraBuffer,
-                screenBuffer: screenBuffer
+                screenImage: screenImage
             ) else { continue }
 
             composite = layer.composited(over: composite).cropped(to: canvasRect)
@@ -71,13 +71,13 @@ final class VideoCompositor {
         progress: Double,
         canvasSize: CGSize,
         cameraBuffer: CVPixelBuffer?,
-        screenBuffer: CVPixelBuffer?
+        screenImage: CIImage?
     ) -> CIImage {
         let toImage = composeCIImage(
             scene: toScene,
             canvasSize: canvasSize,
             cameraBuffer: cameraBuffer,
-            screenBuffer: screenBuffer
+            screenImage: screenImage
         )
 
         guard let fromScene = fromScene, progress > 0.001, progress < 0.999, transition != .cut else {
@@ -88,7 +88,7 @@ final class VideoCompositor {
             scene: fromScene,
             canvasSize: canvasSize,
             cameraBuffer: cameraBuffer,
-            screenBuffer: screenBuffer
+            screenImage: screenImage
         )
         let canvasRect = CGRect(origin: .zero, size: canvasSize)
         let p = CGFloat(max(0, min(1, progress)))
@@ -142,7 +142,7 @@ final class VideoCompositor {
         _ source: OBSSource,
         canvasSize: CGSize,
         cameraBuffer: CVPixelBuffer?,
-        screenBuffer: CVPixelBuffer?
+        screenImage: CIImage?
     ) -> CIImage? {
         let targetW = max(16, CGFloat(source.transform.width) * canvasSize.width)
         let targetH = max(16, CGFloat(source.transform.height) * canvasSize.height)
@@ -172,14 +172,13 @@ final class VideoCompositor {
             }
 
         case .screenCapture:
-            if let screen = screenBuffer {
-                let ci = CIImage(cvPixelBuffer: screen)
-                rawImage = aspectFit(ci, into: targetRect)
+            if let screen = screenImage {
+                rawImage = aspectFit(screen, into: targetRect)
             } else {
                 rawImage = cachedPlaceholderImage(
                     key: "screen_placeholder_\(Int(targetW))x\(Int(targetH))",
                     title: "DISPLAY CAPTURE (REPLAYKIT)",
-                    subtitle: "Tap 'Start Screen Capture' in Controls or Source Properties",
+                    subtitle: "Tap 'Screen Capture' in Controls to start iPhone Screen Broadcast",
                     size: targetRect.size,
                     accent: UIColor.obsHex("#805FD3")
                 ).transformed(by: CGAffineTransform(translationX: targetRect.minX, y: targetRect.minY))

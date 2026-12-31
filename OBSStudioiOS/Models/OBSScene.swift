@@ -151,6 +151,17 @@ struct OBSScene: Identifiable, Codable, Equatable {
                 ]
             ),
             OBSScene(
+                name: "Screen Capture",
+                sources: [
+                    OBSSource(
+                        name: "Display Capture",
+                        kind: .screenCapture,
+                        transform: .fullScreen
+                    ),
+                    OBSSource.defaultMic()
+                ]
+            ),
+            OBSScene(
                 name: "Front Cam",
                 sources: [
                     OBSSource(
