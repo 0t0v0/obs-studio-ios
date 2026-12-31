@@ -1,0 +1,74 @@
+name: Build iOS IPA
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-ipa:
+    name: Build Unsigned iOS IPA
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build OBSStudioiOS (Release / generic iOS)
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project OBSStudioiOS.xcodeproj \
+            -scheme OBSStudioiOS \
+            -configuration Release \
+            -destination "generic/platform=iOS" \
+            -derivedDataPath build \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            AD_HOC_CODE_SIGNING_ALLOWED=YES \
+            build
+
+      - name: Package unsigned IPA
+        run: |
+          APP_PATH="build/Build/Products/Release-iphoneos/OBSStudioiOS.app"
+          test -d "$APP_PATH"
+          file "$APP_PATH/OBSStudioiOS"
+          rm -rf Payload OBSStudioiOS.ipa
+          mkdir -p Payload
+          cp -R "$APP_PATH" Payload/
+          zip -r -9 OBSStudioiOS.ipa Payload
+          ls -lh OBSStudioiOS.ipa
+
+      - name: Upload IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: OBSStudioiOS-ipa
+          path: OBSStudioiOS.ipa
+          retention-days: 90
+
+      - name: Publish IPA to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="v31.0.0-ios"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" OBSStudioiOS.ipa --clobber
+          else
+            gh release create "$TAG" OBSStudioiOS.ipa \
+              --title "OBS Studio iOS v31.0.0 (IPA)" \
+              --notes "Unsigned iOS IPA build of OBS Studio iOS (Yami UI, Multi-Source Compositor, Audio Mixer, Studio Mode, MP4 Recording, ReplayKit Screen Capture, RTMP/RTMPS Streaming). Install with AltStore, SideStore, Sideloadly, ESign, or TrollStore."
+          fi
